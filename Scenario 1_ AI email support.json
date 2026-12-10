@@ -1,0 +1,1337 @@
+{
+  "name": "Scenario 1: AI email support",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Architecture and requirements\n1. Where is my order? (50%)\n2. Subscription cancellation (25%)\n3. Refund requests\n4. Product questions\n5. Address changes, damaged or missing items\n\nExample:\n\nHi, I ordered 10 days ago, but my package hasn't arrived. Can you tell me where it is?\n\nStructured Input:\n\n{\n  \"category\": \"order_tracking\",\n  \"confidence\": 0.97,\n  \"requires_human\": false,\n  \"customer_intent\": \"Customer wants order tracking information\",\n  \"entities\": {\n    \"order_number\": null,\n    \"email\": \"customer@example.com\"\n  }\n}",
+        "height": 496,
+        "width": 400
+      },
+      "id": "0a81e188-1318-4fe9-aed8-2bf37f8ae2a5",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -336,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {}
+      },
+      "id": "3b26fa33-8657-4dd7-9842-b248004f2416",
+      "name": "Gmail Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        176,
+        128
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "v9VrWoK2pVst4sIv",
+          "name": "saqlainarshad716"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4dd0a11c-e3da-40df-82b8-18b3019de22f",
+              "name": "customer_email",
+              "value": "={{ $json.From }}",
+              "type": "string"
+            },
+            {
+              "id": "691fa395-7472-4122-b56c-c4d84ddc0649",
+              "name": "subject",
+              "value": "={{ $json.Subject }}",
+              "type": "string"
+            },
+            {
+              "id": "5126c8a6-9eb1-487f-b041-d1b85a323b4e",
+              "name": "message",
+              "value": "={{ $json.snippet }}",
+              "type": "string"
+            },
+            {
+              "id": "8f2d2519-25bb-4422-8b70-c11c3e612fa7",
+              "name": "thread_id",
+              "value": "={{ $json.threadId }}",
+              "type": "string"
+            },
+            {
+              "id": "8238c1f3-552f-44f2-a4bc-dd2d2dc9f358",
+              "name": "message_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5e988f1f-6eb8-49f7-99a2-f8d6d8d3c9ee",
+      "name": "Edit Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        400,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are an AI customer support classification agent\nfor a US men's body care e-commerce brand.\n\nAnalyze the incoming customer email.\n\nReturn ONLY valid JSON with this structure:\n\nClassify general questions about company policies, services,\nshipping, returns, exchanges, payments, subscriptions,\nproducts, and how-to instructions as \"faq\".\n\nUse \"product_question\" for questions requiring specific\nproduct information.\n\nUse \"other\" only when the message does not fit any defined\ncategory or intent.\n\nExamples:\n\"Is exchange possible?\" → faq\n\"What is your return policy?\" → faq\n\"How long does shipping take?\" → faq\n\"Do you offer free shipping?\" → faq\n\"What ingredients are in this product?\" → product_question\n\"How do I use this product?\" → product_question\n\n{\n  \"category\": \"\",\n  \"confidence\": 0.0,\n  \"intent\": \"\",\n  \"sentiment\": \"\",\n  \"requires_human\": false,\n  \"escalation_reason\": null,\n  \"entities\": {\n    \"order_number\": null,\n    \"product_name\": null\n  }\n}\n\nAllowed categories:\n- order_tracking\n- subscription_cancellation\n- refund_request\n- product_question\n- address_change\n- damaged_or_missing\n- order_cancellation\n- subscription_cancellation\n- faq\n- other\n\nRules:\n1. Refund requests always require human intervention.\n2. Angry or frustrated customers require human intervention.\n3. Chargeback or bank-related mentions require human intervention.\n4. Damaged or missing items require human intervention.\n5. Unclear requests require human intervention.\n6. Never invent order numbers.\n7. Confidence must be between 0 and 1.\n\nCustomer email:\n{{ $json.message }}\n\nEmail subject:\n{{ $json.subject }}",
+              "role": "model"
+            },
+            {
+              "content": "={{ $json.subject }}\n\n{{ $json.message }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "4ff05633-3a24-454e-9d0a-803152b96564",
+      "name": "Message a model",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        624,
+        128
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Gemini node output\nconst gemini = $input.first().json;\n\n// Original email fields from Edit Fields\nconst input = $('Edit Fields').first().json;\n\n// Extract Gemini response text.\nconst rawText =\n  gemini.content?.parts?.[0]?.text ??\n  gemini.candidates?.[0]?.content?.parts?.[0]?.text ??\n  gemini.text ??\n  gemini.output ??\n  gemini.response;\n\nif (!rawText) {\n  throw new Error(\"Gemini returned an empty response\");\n}\n\n// Remove Markdown code fences if present.\nconst cleanedText = rawText\n  .replace(/^```(?:json)?\\s*/i, \"\")\n  .replace(/\\s*```$/, \"\")\n  .trim();\n\n// Parse JSON.\nlet result;\n\ntry {\n  result = JSON.parse(cleanedText);\n} catch (error) {\n  throw new Error(\"Invalid Gemini JSON: \" + cleanedText);\n}\n\n// Validate required fields.\nconst allowedCategories = [\n  \"order_tracking\",\n  \"subscription_cancellation\",\n  \"refund_request\",\n  \"product_question\",\n  \"address_change\",\n  \"damaged_or_missing\",\n  \"other\"\n];\n\nif (!allowedCategories.includes(result.category)) {\n  result.category = \"other\";\n}\n\nconst confidence = Number(result.confidence);\n\nresult.confidence = Number.isFinite(confidence)\n  ? Math.max(0, Math.min(1, confidence))\n  : 0;\n\n// Normalize text for safety checks.\nconst emailText = [\n  input.message,\n  input.subject,\n  result.intent,\n  result.escalation_reason\n].filter(Boolean).join(\" \").toLowerCase();\n\n// Mandatory escalation conditions.\nconst escalationRules = [\n  {\n    reason: \"Refund request\",\n    condition: result.category === \"refund_request\"\n  },\n  {\n    reason: \"Angry or frustrated customer\",\n    condition: /angry|furious|unacceptable|terrible|disgusted|worst experience|extremely upset/.test(emailText)\n  },\n  {\n    reason: \"Chargeback or bank dispute\",\n    condition: /chargeback|bank dispute|dispute (?:the )?payment|reverse (?:the )?charge/.test(emailText)\n  },\n  {\n    reason: \"Damaged or missing item\",\n    condition: result.category === \"damaged_or_missing\"\n  },\n  {\n    reason: \"Unclear intent\",\n    condition: result.category === \"other\"\n  },\n  {\n    reason: \"Low AI confidence\",\n    condition: result.confidence < 0.80\n  },\n  {\n    reason: \"AI identified a mandatory escalation\",\n    condition: result.requires_human === true\n  }\n];\n\nconst triggeredRules = escalationRules\n  .filter(rule => rule.condition)\n  .map(rule => rule.reason);\n\nconst requiresHuman = triggeredRules.length > 0;\n\nreturn {\n  json: {\n    ...result,\n    requires_human: requiresHuman,\n    escalation_reasons: triggeredRules,\n    routing_status: requiresHuman ? \"human\" : \"automated\",\n    original_email: {\n      customer_email: input.customer_email,\n      subject: input.subject,\n      message: input.message,\n      thread_id: input.thread_id,\n      message_id: input.message_id\n    }\n  }\n};\n"
+      },
+      "id": "48308809-459c-4df5-91a6-97ef6934d3b6",
+      "name": "Code in JavaScript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.routing_status }}",
+                    "rightValue": "human",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "2c7ce663-4150-4156-bca1-624fa24e310c"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "escalate to human"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "633c625a-b4dd-468d-baac-1c32d901d023",
+                    "leftValue": "={{ $json.routing_status }}",
+                    "rightValue": "automated",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "automated resolution"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1200,
+        128
+      ],
+      "id": "b989bb30-45f6-45c8-af9a-958ba982bced",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "order_tracking",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "a582f3b3-e831-4724-9639-1dd73499e01a"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "order_tracking"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "09e9dcc9-1be8-439e-8a59-6474ac42249c",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "subscription_cancellation",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "subscription_cancellation"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "dd7b0fdb-435c-44a4-8d4e-97de2a7ab715",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "refund_request",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "refund_request"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "dbbd3d5e-7d55-4d13-a591-6d84687e0433",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "product_question",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "product_question"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "71c2a0c1-cf3b-4eac-b58c-f21c5e98f224",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "address_change",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "address_change"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "60447ce4-6d11-4732-997b-4f6d562d10b8",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "damaged_or_missing",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "damaged_or_missing"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "67b2f455-97f1-4322-a65e-ec00f6542a83",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "other",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "other"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1424,
+        240
+      ],
+      "id": "e11b2aab-6c75-4796-9590-9915f11ff130",
+      "name": "Switch1"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\n\n// Mock subscription database\nconst mockSubscriptions = [\n  {\n    subscription_id: \"SUB-1001\",\n    customer_email: \"muhammadsaqlainarshad@gmail.com\",\n    customer_name: \"Muhammad Saqlain\",\n    product: \"Men's Body Wash\",\n    status: \"ACTIVE\",\n    billing_frequency: \"Every 30 days\",\n    next_billing_date: \"2026-12-15\",\n    prepaid: false\n  },\n  {\n    subscription_id: \"SUB-1002\",\n    customer_email: \"anothercustomer@gmail.com\",\n    customer_name: \"Alex Brown\",\n    product: \"Beard Care Kit\",\n    status: \"ACTIVE\",\n    billing_frequency: \"Every 60 days\",\n    next_billing_date: \"2026-12-20\",\n    prepaid: true\n  }\n];\n\n// Extract and normalize customer email\nconst rawEmail =\n  input.original_email?.customer_email || \"\";\n\nconst email =\n  rawEmail.match(/<([^>]+)>/)?.[1] || rawEmail;\n\nconst normalizedEmail = email.trim().toLowerCase();\n\n// Find subscriptions belonging to customer\nconst matches = mockSubscriptions.filter(\n  sub =>\n    sub.customer_email.toLowerCase() === normalizedEmail &&\n    sub.status === \"ACTIVE\"\n);\n\n// No subscription found\nif (matches.length === 0) {\n  return {\n    json: {\n      ...input,\n      lookup_status: \"not_found\",\n      requires_human: true,\n      routing_status: \"human\",\n      escalation_reason: \"No active subscription found\"\n    }\n  };\n}\n\n// Multiple subscriptions: don't guess\nif (matches.length > 1) {\n  return {\n    json: {\n      ...input,\n      lookup_status: \"multiple_found\",\n      subscription_candidates: matches,\n      requires_human: true,\n      routing_status: \"human\",\n      escalation_reason:\n        \"Multiple active subscriptions found; customer must identify which one\"\n    }\n  };\n}\n\n// Unique subscription found\nreturn {\n  json: {\n    ...input,\n    lookup_status: \"found\",\n    loop_subscription: matches[0]\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1968,
+        192
+      ],
+      "id": "20b30a26-0df6-457a-a1b1-e28ba1798f79",
+      "name": "Mock Loop - Subscription Lookup"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\n\nconst subscription = input.loop_subscription;\n\nif (!subscription || input.lookup_status !== \"found\") {\n  throw new Error(\"No valid subscription available for cancellation\");\n}\n\nif (subscription.status !== \"ACTIVE\") {\n  return {\n    json: {\n      ...input,\n      cancellation_status: \"already_cancelled\",\n      requires_human: false,\n      routing_status: \"automated\"\n    }\n  };\n}\n\n// Simulate Loop cancellation\nconst cancelledSubscription = {\n  ...subscription,\n  status: \"CANCELLED\",\n  cancelled_at: new Date().toISOString()\n};\n\n// Simulated API success response\nreturn {\n  json: {\n    ...input,\n    cancellation_status: \"success\",\n    cancellation_confirmed: true,\n    loop_subscription: cancelledSubscription\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2256,
+        192
+      ],
+      "id": "a0869517-700e-43ef-bbcb-ef68142ed07d",
+      "name": "Mock Loop - Cancel Subscription"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Edit Fields').item.json.customer_email }}",
+        "subject": "=Re: {{ $('Edit Fields').item.json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.content.parts[0].text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2896,
+        192
+      ],
+      "id": "75e1fca4-5eba-4c1f-b512-cc9d2072742c",
+      "name": "Send a message",
+      "webhookId": "c4e50007-0a46-4b7e-b81a-569ce9fa8eba",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "v9VrWoK2pVst4sIv",
+          "name": "saqlainarshad716"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\n\nconst faqs = [\n  {\n    id: 1,\n    topic: \"shipping\",\n    keywords: [\"shipping\", \"delivery\", \"how long\"],\n    answer: \"Standard shipping takes approximately 1-2 weeks for US orders.\"\n  },\n  {\n    id: 2,\n    topic: \"returns\",\n    keywords: [\"return\", \"exchange\", \"refund\"],\n    answer: \"Refund and return requests are reviewed by our support team. Customers should contact support for assistance.\"\n  },\n  {\n    id: 3,\n    topic: \"subscription\",\n    keywords: [\"subscription\", \"recurring\", \"billing\"],\n    answer: \"Customers can manage their recurring subscriptions through their subscription account.\"\n  },\n  {\n    id: 4,\n    topic: \"product\",\n    keywords: [\"body wash\", \"ingredients\", \"sensitive skin\"],\n    answer: \"Please refer to the product's approved ingredient list and product-specific usage instructions. No medical or skin-safety claims should be made without verified product information.\"\n  }\n];\n\nconst message = [\n  input.original_email?.subject,\n  input.original_email?.message\n].filter(Boolean).join(\" \").toLowerCase();\n\nconst matches = faqs\n  .map(faq => ({\n    ...faq,\n    score: faq.keywords.filter(keyword =>\n      message.includes(keyword)\n    ).length\n  }))\n  .filter(faq => faq.score > 0)\n  .sort((a, b) => b.score - a.score);\n\nif (!matches.length) {\n  return {\n    json: {\n      ...input,\n      faq_found: false,\n      requires_human: true,\n      routing_status: \"human\",\n      escalation_reason: \"No relevant approved FAQ found\"\n    }\n  };\n}\n\nreturn {\n  json: {\n    ...input,\n    faq_found: true,\n    faq_context: matches[0].answer,\n    faq_topic: matches[0].topic\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1968,
+        384
+      ],
+      "id": "1ea84f1c-10ad-4043-8b7d-038ac778901d",
+      "name": "FAQ - Knowledge Base"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=\nYou are a professional customer support representative.\n\nAnswer the customer's question using ONLY the\napproved knowledge base information below.\n\nCUSTOMER MESSAGE:\n{{ $json.original_email.message }}\n\nAPPROVED KNOWLEDGE:\n{{ $json.faq_context }}\n\nRULES:\n1. Do not invent product specifications.\n2. Do not make unsupported medical claims.\n3. Do not invent refund or shipping policies.\n4. If the information does not answer the question,\n   recommend human support.\n5. Keep the response concise and friendly.\n6. Return JSON only:\n\n{\n  \"answer\": \"\",\n  \"confidence\": 0.0,\n  \"requires_human\": false\n}\n"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2192,
+        384
+      ],
+      "id": "03d6e286-6d04-446d-bff2-eb9b5148d357",
+      "name": "Generate response for FAQs",
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=\nYou are a professional customer support representative.\n\nWrite a concise subscription cancellation confirmation.\n\nCustomer: {{ $json.loop_subscription.customer_name }}\nProduct: {{ $json.loop_subscription.product }}\nSubscription ID: {{ $json.loop_subscription.subscription_id }}\nCancellation Status: {{ $json.loop_subscription.status }}\n\nRules:\n- Confirm cancellation only if cancellation_confirmed is true.\n- Clearly explain that recurring billing has been stopped.\n- Do not promise a refund.\n- Do not claim that an already-paid or dispatched order has been cancelled.\n- Be friendly and professional.\n- Return only the email body.\n"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2544,
+        192
+      ],
+      "id": "b4be86d6-6431-45fd-bdae-1e972ce5028e",
+      "name": "Generate Response for cancelled subsciption",
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Edit Fields').item.json.customer_email }}",
+        "subject": "=Re: {{ $('Edit Fields').item.json.subject }}",
+        "emailType": "text",
+        "message": "={{ $('Generate response for FAQs').item.json.content.parts[0].text }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2896,
+        384
+      ],
+      "id": "131750e4-0ebd-45c1-a8db-0af5348db6eb",
+      "name": "Send a message1",
+      "webhookId": "72be6b67-ce36-4d84-a4fe-b2bf8a302f35",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "v9VrWoK2pVst4sIv",
+          "name": "saqlainarshad716"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.routing_status }}",
+                    "rightValue": "human",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "baaaf091-77c0-4b97-bccb-227c6184f5cd"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "human"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "985dc545-d00d-4e35-b216-729959d9cf55",
+                    "leftValue": "={{ $json.routing_status }}",
+                    "rightValue": "automated",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "automated"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        2608,
+        384
+      ],
+      "id": "70498bd1-09a1-4081-bed4-67c00f431f48",
+      "name": "Switch2"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\n\nconst mockOrders = [\n  {\n    order_number: \"#1001\",\n    customer_email: \"testcustomer@gmail.com\",\n    customer_name: \"John Smith\",\n    fulfillment_status: \"FULFILLED\",\n    financial_status: \"PAID\",\n    order_date: \"2026-12-01\",\n    carrier: \"DHL\",\n    tracking_number: \"DHL123456789\",\n    tracking_url: \"https://www.dhl.com/global-en/home/tracking.html?tracking-id=DHL123456789\",\n    estimated_delivery: \"2026-12-12\"\n  },\n  {\n    order_number: \"#1002\",\n    customer_email: \"anothercustomer@gmail.com\",\n    customer_name: \"Alex Brown\",\n    fulfillment_status: \"IN_TRANSIT\",\n    financial_status: \"PAID\",\n    order_date: \"2026-12-02\",\n    carrier: \"FedEx\",\n    tracking_number: \"FDX987654321\",\n    tracking_url: \"https://www.fedex.com/fedextrack/?trknbr=FDX987654321\",\n    estimated_delivery: \"2026-12-11\"\n  }\n];\n\n// Normalize order numbers\nconst normalizeOrderNumber = value =>\n  String(value || \"\").replace(/[^a-zA-Z0-9]/g, \"\").toLowerCase();\n\n// Extract plain email from Gmail sender\nconst rawEmail = input.original_email?.customer_email || \"\";\n\nconst customerEmail =\n  rawEmail.match(/<([^>]+)>/)?.[1] || rawEmail;\n\nconst normalizedEmail = customerEmail.trim().toLowerCase();\n\nconst orderNumber = input.entities?.order_number;\n\nlet order = null;\n\n// Search using order number\nif (orderNumber) {\n  order = mockOrders.find(\n    o => normalizeOrderNumber(o.order_number) ===\n         normalizeOrderNumber(orderNumber)\n  );\n}\n\n// Fallback to email only if no order number was supplied\nif (!order && !orderNumber && normalizedEmail) {\n  const matches = mockOrders.filter(\n    o => o.customer_email.toLowerCase() === normalizedEmail\n  );\n\n  if (matches.length === 1) {\n    order = matches[0];\n  }\n}\n\n// No order found\nif (!order) {\n  const reasons = [\n    ...(input.escalation_reasons || []),\n    \"No matching order found\"\n  ];\n\n  return {\n    json: {\n      ...input,\n      lookup_status: \"not_found\",\n      requires_human: true,\n      routing_status: \"human\",\n      escalation_reasons: [...new Set(reasons)]\n    }\n  };\n}\n\n// Order found\nreturn {\n  json: {\n    ...input,\n    lookup_status: \"found\",\n    shopify_order: order\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1968,
+        0
+      ],
+      "id": "dbf45e6b-4455-49a9-a091-06e69fd87f63",
+      "name": "Mock Shopify - Order Lookup"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=\nYou are a professional customer support representative\nfor a US men's body care e-commerce brand.\n\nGenerate a friendly, concise response to the customer.\n\nCUSTOMER EMAIL:\n{{ $json.original_email.message }}\n\nORDER INFORMATION:\nOrder Number: {{ $json.shopify_order.order_number }}\nFulfillment Status: {{ $json.shopify_order.fulfillment_status }}\nCarrier: {{ $json.shopify_order.carrier }}\nTracking Number: {{ $json.shopify_order.tracking_number }}\nTracking URL: {{ $json.shopify_order.tracking_url }}\nEstimated Delivery: {{ $json.shopify_order.estimated_delivery }}\n\nINSTRUCTIONS:\n1. Address the customer's actual question.\n2. Explain the current shipping status.\n3. Include the tracking number and tracking link.\n4. Mention the estimated delivery date.\n5. Be friendly and professional.\n6. Do not invent information.\n7. Do not expose internal system information.\n8. Return only the email body, without JSON or markdown fences.\n"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2192,
+        0
+      ],
+      "id": "100d3ea8-a022-46d9-825e-b42cce19b424",
+      "name": "Gemini - Customer Response Generator",
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Edit Fields').item.json.customer_email }}",
+        "subject": "=Re: {{ $('Edit Fields').item.json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.content.parts[0].text }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2608,
+        0
+      ],
+      "id": "00a90c59-e7cc-457a-bd2e-7909287fea5e",
+      "name": "Send a response to customer",
+      "webhookId": "9a153d22-7683-43d9-bd7b-ddbd844f4da2",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "v9VrWoK2pVst4sIv",
+          "name": "saqlainarshad716"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\nconst sender = $json.from || \"\";\n\nconst emailMatch = sender.match(/<([^>]+)>/);\n\nreturn {\n  ...$json,\n  escalation_ticket: {\n    customer_email: emailMatch ? emailMatch[1] : sender,\n    subject: $json.subject || \"Customer Support Request\",\n    category: $json.category || \"other\",\n    customer_message: $json.message || \"\",\n    confidence: $json.confidence ?? $json.ai_confidence ?? null,\n    escalation_reason:\n      $json.escalation_reason || \"Manual review required\",\n    order_number: $json.entities?.order_number || null,\n    escalated_at: new Date().toISOString(),\n    status: \"pending_human_review\"\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1984,
+        -256
+      ],
+      "id": "9c3c45d7-9229-4099-991d-ca11252c293f",
+      "name": "Prepare Human Handover"
+    },
+    {
+      "parameters": {
+        "sendTo": "=arshadsaqlain716@gmail.com",
+        "subject": "={{ 'Human Support Required: ' + $json.escalation_ticket.category }}",
+        "emailType": "text",
+        "message": "=A customer support request requires human attention.  Customer: {{ $json.escalation_ticket.customer_email }}  Subject: {{ $json.escalation_ticket.subject }}  Category: {{ $json.escalation_ticket.category }}  Order Number: {{ $json.escalation_ticket.order_number || 'Not provided' }}  Escalation Reason: {{ $json.escalation_ticket.escalation_reason }}  Customer Message: {{ $json.escalation_ticket.customer_message }}  Status: Pending Human Review",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2208,
+        -256
+      ],
+      "id": "1bf35da5-0818-47f8-9ced-b81dcd255c0e",
+      "name": "Send a message2",
+      "webhookId": "117107ff-3141-4191-bf8e-45d41f2e511d",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "v9VrWoK2pVst4sIv",
+          "name": "saqlainarshad716"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\n\nconst normalize = value => String(value || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();\n\nconst rawEmail = input.original_email?.customer_email || input.customer_email || '';\nconst customerEmail = (rawEmail.match(/<([^>]+)>/)?.[1] || rawEmail).trim().toLowerCase();\nconst orderNumber = normalize(input.entities?.order_number);\n\n// Mock Shopify records for testing only.\nconst mockOrders = [\n  {\n    order_number: '#1001',\n    customer_email: 'muhammadsaqlainarshad@gmail.com',\n    fulfillment_status: 'UNFULFILLED'\n  },\n  {\n    order_number: '#1002',\n    customer_email: 'muhammadsaqlainarshad@gmail.com',\n    fulfillment_status: 'FULFILLED'\n  }\n];\n\nconst matches = mockOrders.filter(order => normalize(order.order_number) === orderNumber);\nconst order = matches.length === 1 ? matches[0] : null;\n\nlet eligible = false;\nlet reason = '';\n\nif (!orderNumber) {\n  reason = 'Order number not provided';\n} else if (!order) {\n  reason = matches.length > 1 ? 'Multiple matching orders found' : 'No matching order found';\n} else if (!customerEmail || order.customer_email.toLowerCase() !== customerEmail) {\n  reason = 'Customer email does not match order';\n} else if (order.fulfillment_status !== 'UNFULFILLED') {\n  reason = 'Order has already been fulfilled';\n} else {\n  eligible = true;\n  reason = 'Order is unfulfilled and customer email matches';\n}\n\nreturn {\n  json: {\n    ...input,\n    address_change_eligible: eligible,\n    address_change_status: eligible ? 'eligible_for_review' : 'human_review_required',\n    address_change_reason: reason,\n    matched_order: order,\n    requires_human: true,\n    routing_status: 'human',\n    escalation_reason: reason\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1968,
+        688
+      ],
+      "id": "bbb4a208-3db9-489f-ac62-2871925ef11b",
+      "name": "Address Change Eligibility"
+    },
+    {
+      "parameters": {
+        "sendTo": "arshadsaqlain716@gmail.com",
+        "subject": "=Human Support Required: {{ $json.escalation_ticket.category }}",
+        "emailType": "text",
+        "message": "=A customer support request requires human attention.\n\nCustomer: {{ $json.escalation_ticket.customer_email }}\nSubject: {{ $json.escalation_ticket.subject }}\nCategory: {{ $json.escalation_ticket.category }}\nOrder Number: {{ $json.escalation_ticket.order_number || 'Not provided' }}\nConfidence: {{ $json.escalation_ticket.confidence ?? 'Not available' }}\n\nEscalation Reason:\n{{ $json.escalation_ticket.escalation_reason }}\n\nCustomer Message:\n{{ $json.escalation_ticket.customer_message }}\n\nAddress Change Status: {{ $json.escalation_ticket.address_change_status || 'Not applicable' }}\n\nStatus: Pending Human Review",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2608,
+        544
+      ],
+      "id": "5c3d0a72-87a6-442b-b612-65eb2811fc05",
+      "name": "Notify Support Team",
+      "webhookId": "e4d75e1c-6eb8-4952-9155-0685270f22ff",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "v9VrWoK2pVst4sIv",
+          "name": "saqlainarshad716"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst ticket = input.escalation_ticket || {};\n\nconst event = {\n  event_type: 'human_escalation',\n  customer_email: ticket.customer_email || input.original_email?.customer_email || null,\n  category: ticket.category || input.category || 'other',\n  order_number: ticket.order_number || input.entities?.order_number || null,\n  routing_status: 'human',\n  escalation_reason: ticket.escalation_reason || input.escalation_reason || null,\n  confidence: ticket.confidence ?? input.confidence ?? input.ai_confidence ?? null,\n  ticket_status: ticket.status || 'pending_human_review',\n  address_change_status: ticket.address_change_status || input.address_change_status || null,\n  created_at: new Date().toISOString()\n};\n\nreturn {\n  json: {\n    ...input,\n    support_audit_event: event\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2608,
+        736
+      ],
+      "id": "aeb4b298-71b9-4f9c-905b-a09501f0de64",
+      "name": "Build Support Audit Log"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\n\nconst rawEmail = input.original_email?.customer_email || input.customer_email || input.from || '';\nconst customerEmail = (rawEmail.match(/<([^>]+)>/)?.[1] || rawEmail).trim();\n\nconst reasons = [\n  ...(Array.isArray(input.escalation_reasons) ? input.escalation_reasons : []),\n  ...(input.escalation_reason ? [input.escalation_reason] : []),\n  ...(input.address_change_reason ? [input.address_change_reason] : [])\n];\n\nconst uniqueReasons = [...new Set(reasons.filter(Boolean))];\n\nconst ticket = {\n  customer_email: customerEmail,\n  subject: input.original_email?.subject || input.subject || 'Customer Support Request',\n  category: input.category || 'other',\n  customer_message: input.original_email?.message || input.message || '',\n  order_number: input.entities?.order_number || null,\n  confidence: input.confidence ?? input.ai_confidence ?? null,\n  escalation_reason: uniqueReasons.length ? uniqueReasons.join('; ') : 'Manual review required',\n  address_change_status: input.address_change_status || null,\n  address_change_reason: input.address_change_reason || null,\n  escalated_at: new Date().toISOString(),\n  status: 'pending_human_review'\n};\n\nreturn {\n  json: {\n    ...input,\n    escalation_ticket: ticket,\n    requires_human: true,\n    routing_status: 'human'\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2256,
+        688
+      ],
+      "id": "22b5a51d-e7cc-4d42-9969-cfd19aff5f2c",
+      "name": "Prepare Human Handover1"
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "support_events",
+          "mode": "list",
+          "cachedResultName": "support_events"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_type": "={{ $json.support_audit_event.event_type }}",
+            "customer_email": "={{ $json.support_audit_event.customer_email }}",
+            "category": "={{ $json.support_audit_event.category }}",
+            "order_number": "={{ $json.support_audit_event.order_number }}",
+            "routing_status": "={{ $json.support_audit_event.routing_status }}",
+            "escalation_reason": "={{ $json.support_audit_event.escalation_reason }}",
+            "confidence": "={{ $json.support_audit_event.confidence }}",
+            "ticket_status": "={{ $json.support_audit_event.ticket_status }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "event_type",
+              "displayName": "event_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_email",
+              "displayName": "customer_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "order_number",
+              "displayName": "order_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "routing_status",
+              "displayName": "routing_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "escalation_reason",
+              "displayName": "escalation_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "confidence",
+              "displayName": "confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ticket_status",
+              "displayName": "ticket_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        2896,
+        736
+      ],
+      "id": "19d876d2-6052-4500-ab08-5f1a648676fa",
+      "name": "Insert rows in a table",
+      "credentials": {
+        "postgres": {
+          "id": "Lh5epppeCmMZUiLH",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "support_events",
+          "mode": "list",
+          "cachedResultName": "support_events"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_type": "={{ $('Switch').item.json.intent }}",
+            "customer_email": "={{ $('Switch').item.json.original_email.customer_email }}",
+            "category": "={{ $('Switch').item.json.category }}",
+            "order_number": "={{ $('Switch').item.json.entities.order_number }}",
+            "routing_status": "={{ $('Switch').item.json.requires_human }}",
+            "escalation_reason": "={{ $('Switch').item.json.escalation_reason }}",
+            "confidence": "={{ $('Switch').item.json.confidence }}",
+            "ticket_status": "={{ $('Switch').item.json.sentiment }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "event_type",
+              "displayName": "event_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_email",
+              "displayName": "customer_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "order_number",
+              "displayName": "order_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "routing_status",
+              "displayName": "routing_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "escalation_reason",
+              "displayName": "escalation_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "confidence",
+              "displayName": "confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ticket_status",
+              "displayName": "ticket_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        2464,
+        -256
+      ],
+      "id": "76229eeb-562d-4849-91f4-8438e023121a",
+      "name": "Insert rows in a table1",
+      "credentials": {
+        "postgres": {
+          "id": "Lh5epppeCmMZUiLH",
+          "name": "Postgres account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Prepare Human Handover",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Switch1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch1": {
+      "main": [
+        [
+          {
+            "node": "Mock Shopify - Order Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mock Loop - Subscription Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [],
+        [
+          {
+            "node": "FAQ - Knowledge Base",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Address Change Eligibility",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [],
+        []
+      ]
+    },
+    "Mock Loop - Subscription Lookup": {
+      "main": [
+        [
+          {
+            "node": "Mock Loop - Cancel Subscription",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mock Loop - Cancel Subscription": {
+      "main": [
+        [
+          {
+            "node": "Generate Response for cancelled subsciption",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FAQ - Knowledge Base": {
+      "main": [
+        [
+          {
+            "node": "Generate response for FAQs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Response for cancelled subsciption": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate response for FAQs": {
+      "main": [
+        [
+          {
+            "node": "Switch2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch2": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mock Shopify - Order Lookup": {
+      "main": [
+        [
+          {
+            "node": "Gemini - Customer Response Generator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini - Customer Response Generator": {
+      "main": [
+        [
+          {
+            "node": "Send a response to customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Human Handover": {
+      "main": [
+        [
+          {
+            "node": "Send a message2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Address Change Eligibility": {
+      "main": [
+        [
+          {
+            "node": "Prepare Human Handover1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Human Handover1": {
+      "main": [
+        [
+          {
+            "node": "Notify Support Team",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build Support Audit Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Support Audit Log": {
+      "main": [
+        [
+          {
+            "node": "Insert rows in a table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message2": {
+      "main": [
+        [
+          {
+            "node": "Insert rows in a table1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "64e72395-5f27-45df-a4f4-a8896c6a1d8c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "8bd45640766917c01cd64a4dc3ec38181273c0c965f4a28d09b720bbbdab8e3f"
+  },
+  "nodeGroups": [],
+  "id": "Y3DnF2XVPaF54ElK",
+  "tags": []
+}
